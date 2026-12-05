@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -62,35 +61,41 @@ import com.example.formcheck.ui.theme.Accent
 import com.example.formcheck.ui.theme.Bad
 import com.example.formcheck.ui.theme.FormCheckTheme
 import com.example.formcheck.ui.theme.Good
-import com.google.mediapipe.framework.image.BitmapImageBuilder
-import com.google.mediapipe.framework.image.MPImage
-import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
-import com.google.mediapipe.tasks.core.BaseOptions
-import com.google.mediapipe.tasks.vision.core.RunningMode
-import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
-import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
-import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
-import com.example.formcheck.engine.MetricEngine
-import com.example.formcheck.engine.RepCounter
-import com.example.formcheck.engine.RepLogger
-import com.google.mediapipe.tasks.core.Delegate
 import com.example.formcheck.stats.WorkoutHistory
+import android.content.res.Configuration
+import android.hardware.display.DisplayManager
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.viewModels
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextAlign
+import com.example.formcheck.engine.ScreenText
+import androidx.compose.runtime.saveable.rememberSaveable
+
 private const val VISIBILITY_THRESHOLD = 0.5f
-private const val MODEL_ASSET = "pose_landmarker_full.task"
-// true  = metric 3D world landmarks (preferred)
-// false = image-space pixels (aspect-corrected). For the OLD behaviour use
-//         MediaPipeAdapter.fromImage2D(normalized, 1, 1)
-private const val USE_WORLD_LANDMARKS = false
+
+/** MediaPipe landmark pairs that make up the drawn skeleton. */
+private val SKELETON = listOf(
+    11 to 12, 11 to 13, 13 to 15, 12 to 14, 14 to 16,
+    11 to 23, 12 to 24, 23 to 24,
+    23 to 25, 25 to 27, 24 to 26, 26 to 28,
+    27 to 29, 29 to 31, 27 to 31, 28 to 30, 30 to 32, 28 to 32,
+)
 
 class CameraActivity : ComponentActivity() {
+    private val workout: WorkoutViewModel by viewModels()
     private lateinit var exercise: ExerciseDefinition
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val exerciseId = intent.getStringExtra("exerciseId") ?: "pushup"
         exercise = ExerciseRepository.byId(exerciseId)
+        workout.start(exercise)
 
         setContent {
             FormCheckTheme {
@@ -116,17 +121,7 @@ class CameraActivity : ComponentActivity() {
                 }
 
                 if (hasCameraPermission) {
-                    CameraWorkoutScreen(
-                        exercise = exercise,
-                        onExitClick = { result ->
-                            WorkoutHistory.append(applicationContext, result)
-                            val data = Intent().apply {
-                                putExtra("workoutResult", result)
-                            }
-                            setResult(RESULT_OK, data)
-                            finish()
-                        }
-                    )
+                    CameraWorkoutScreen(exercise.displayName, workout, onExitClick = ::endSet)
                 } else {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("Camera permission is required")
@@ -135,282 +130,216 @@ class CameraActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun endSet() {
+        val set = workout.finishSet()
+        if (set != null) {
+            if (set.holdMs != null) {
+                // Hold times are not part of history or the summary yet (plan step 10).
+                Toast.makeText(
+                    this,
+                    "${exercise.displayName}: held ${ScreenText.duration(set.holdMs)}. Hold times aren't saved yet.",
+                    Toast.LENGTH_LONG,
+                ).show()
+            } else {
+                WorkoutHistory.append(applicationContext, set.result)
+                setResult(RESULT_OK, Intent().apply { putExtra("workoutResult", set.result) })
+            }
+        }
+        finish()
+    }
 }
 
 @Composable
 fun CameraWorkoutScreen(
-    exercise: ExerciseDefinition,
-    onExitClick: (WorkoutResult) -> Unit
+    exerciseName: String,
+    workout: WorkoutViewModel,
+    onExitClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val ui by workout.ui.collectAsState()
+    val front by workout.frontCamera.collectAsState()
 
-    val metricEngine = remember { MetricEngine(exercise.requiredMetricIds) }
-
-    val repCounter = remember {
-        RepCounter(
-            counting = exercise.counting,
-            checks = exercise.checks,
-            logger = RepLogger { Log.d("RepCounter", it) },
-        )
-    }
-
-    var repCount by remember { mutableIntStateOf(0) }
-    var goodRepCount by remember { mutableIntStateOf(0) }
-    var badRepCount by remember { mutableIntStateOf(0) }
-    var skipReason by remember { mutableStateOf<String?>(null) }
-
-    val poseLandmarker = remember {
-        fun build(delegate: Delegate): PoseLandmarker {
-            val baseOptions = BaseOptions.builder()
-                .setModelAssetPath(MODEL_ASSET)
-                .setDelegate(delegate)
-                .build()
-            val options = PoseLandmarker.PoseLandmarkerOptions.builder()
-                .setBaseOptions(baseOptions)
-                .setRunningMode(RunningMode.LIVE_STREAM)
-                .setResultListener { result, input ->
-                    if (result.landmarks().isNotEmpty()) {
-                        val normalized = result.landmarks()[0]
-                        @Suppress("SimplifyBooleanWithConstants")
-                        val landmarks =
-                            if (USE_WORLD_LANDMARKS && result.worldLandmarks().isNotEmpty())
-                                MediaPipeAdapter.fromWorld(normalized, result.worldLandmarks()[0])
-                            else
-                                MediaPipeAdapter.fromImage2D(normalized, input.width, input.height)
-
-                        repCounter.update(metricEngine.compute(landmarks))
-                        repCount = repCounter.repCount
-                        goodRepCount = repCounter.goodRepCount
-                        badRepCount = repCounter.badRepCount
-                    }
-                }
-                .setErrorListener { e -> Log.e("PoseLandmarker", "Detection error", e) }
-                .build()
-            return PoseLandmarker.createFromOptions(context, options)
-        }
-        try { build(Delegate.GPU) } catch (e: Exception) {
-            Log.w("PoseLandmarker", "GPU delegate failed, using CPU", e)
-            build(Delegate.CPU)
-        }
-    }
-
-    repCounter.onRepSkipped = { reason ->
-        skipReason = reason
-    }
-
-    LaunchedEffect(skipReason) {
-        if (skipReason != null) {
+    var visibleSkip by remember { mutableStateOf<String?>(null) }
+    // Remembers what was already shown, so rotating the phone does not repeat an old message.
+    var shownSkips by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(ui.skipCount) {
+        if (ui.skipCount > shownSkips) {
+            shownSkips = ui.skipCount
+            visibleSkip = ui.skipReason
             delay(2000.milliseconds)
-            skipReason = null
+            visibleSkip = null
         }
     }
 
-    // The PreviewView instance itself is created once and never recreated.
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
         }
     }
 
-    // Camera binding runs exactly once per entry into composition - NOT on
-    // every recomposition. This is the fix for the per-rep slowdown: binding
-    // was previously living in AndroidView's `update` block, which re-ran on
-    // every rep/skip/state change and tore down + rebuilt the whole camera
-    // pipeline each time.
-    LaunchedEffect(Unit) {
-        val cameraProvider = ProcessCameraProvider.getInstance(context).get()
+    // Binds once per camera choice, not on every recomposition.
+    DisposableEffect(front, lifecycleOwner) {
+        val providerFuture = ProcessCameraProvider.getInstance(context)
+        val rotation = ContextCompat.getDisplayOrDefault(context).rotation
+        // Preview and analysis share one aspect ratio so the skeleton lines up.
+        val resolution = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .build()
 
-        val preview = Preview.Builder().build().also {
-            it.surfaceProvider = previewView.surfaceProvider
-        }
+        val preview = Preview.Builder()
+            .setResolutionSelector(resolution)
+            .setTargetRotation(rotation)
+            .build()
+            .also { it.surfaceProvider = previewView.surfaceProvider }
 
-        val imageAnalyzer = ImageAnalysis.Builder()
+        val analysis = ImageAnalysis.Builder()
+            .setResolutionSelector(resolution)
+            .setTargetRotation(rotation)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
-            .also {
-                it.setAnalyzer(cameraExecutor) { imageProxy ->
-                    val bitmap = imageProxy.toBitmap()
-                    val rotation = imageProxy.imageInfo.rotationDegrees
-                    val rotatedBitmap = if (rotation != 0) {
-                        val matrix = android.graphics.Matrix().apply { postRotate(rotation.toFloat()) }
-                        android.graphics.Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-                    } else bitmap
+            .also { it.setAnalyzer(workout.analysisExecutor, workout::analyze) }
 
-                    val mpImage: MPImage = BitmapImageBuilder(rotatedBitmap).build()
-                    poseLandmarker.detectAsync(mpImage, System.currentTimeMillis())
-                    imageProxy.close()
-                }
+        // Turning the phone from one landscape side to the other does not recreate the activity.
+        val displays = context.getSystemService(DisplayManager::class.java)
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                val now = ContextCompat.getDisplayOrDefault(context).rotation
+                preview.targetRotation = now
+                analysis.targetRotation = now
             }
-
-        val cameraSelector = CameraSelector.DEFAULT_FRONT_CAMERA
-
-        try {
-            cameraProvider.unbindAll()
-            cameraProvider.bindToLifecycle(
-                lifecycleOwner,
-                cameraSelector,
-                preview,
-                imageAnalyzer
-            )
-        } catch (e: Exception) {
-            Log.e("CameraActivity", "Camera bind failed", e)
         }
-    }
+        displays.registerDisplayListener(listener, null)
 
-    DisposableEffect(Unit) {
+        var disposed = false
+        providerFuture.addListener({
+            if (disposed) return@addListener
+            try {
+                val cameraProvider = providerFuture.get()
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis,
+                )
+            } catch (e: Exception) {
+                Log.e("CameraActivity", "Camera bind failed", e)
+            }
+        }, ContextCompat.getMainExecutor(context))
+
         onDispose {
-            cameraExecutor.shutdown()
-            poseLandmarker.close()
+            disposed = true
+            displays.unregisterDisplayListener(listener)
+            analysis.clearAnalyzer()
+            if (providerFuture.isDone) providerFuture.get().unbind(preview, analysis)
         }
     }
 
     CameraScreen(
-        exerciseName = exercise.displayName,
-        repCount = repCount,
-        goodRepCount = goodRepCount,
-        badRepCount = badRepCount,
-        skipReason = skipReason,
-        onBack = {
-            onExitClick(
-                WorkoutResult(
-                    exerciseId = exercise.id,
-                    goodReps = repCounter.goodRepCount,
-                    badReps = repCounter.badRepCount,
-                    judgements = repCounter.judgements.map { RepJudgement(it.repNumber, it.isGood, it.issues) },
-                )
-            )
-        },
-        onEndSet = {
-            val result = WorkoutResult(
-                exerciseId = exercise.id,
-                goodReps = repCounter.goodRepCount,
-                badReps = repCounter.badRepCount,
-                judgements = repCounter.judgements.map { RepJudgement(it.repNumber, it.isGood, it.issues) },
-            )
-            onExitClick(result)
-        },
+        exerciseName = exerciseName,
+        ui = ui,
+        skipReason = visibleSkip,
+        onBack = onExitClick,
+        onSwitchCamera = { workout.frontCamera.value = !front },
+        onEndSet = onExitClick,
         cameraPreview = {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { previewView },
             )
+            Skeleton(ui, mirror = front)
         }
     )
 }
 
-@Suppress("unused")
 @Composable
-fun PoseOverlay(
-    result: PoseLandmarkerResult?
-) {
+private fun Skeleton(ui: WorkoutUi, mirror: Boolean) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-        if ((result == null) || result.landmarks().isEmpty()) return@Canvas
-        
-        val landmarks = result.landmarks()[0]
-        
-        // Draw connections (example: shoulders)
-        drawLandmarkConnection(landmarks, 11, 12, Color.Green)
-        
-        // Draw landmarks
-        landmarks.forEach { landmark ->
-            if (landmark.visibility().orElse(0f) > VISIBILITY_THRESHOLD) {
-                drawCircle(
-                    color = Color.White,
-                    radius = 4.dp.toPx(),
-                    center = Offset(
-                        x = (1f - landmark.x()) * size.width, // Front camera mirror
-                        y = landmark.y() * size.height
-                    )
-                )
-            }
+        if (ui.imageWidth == 0 || ui.landmarks.isEmpty()) return@Canvas
+        fun point(index: Int): Offset? {
+            val l = ui.landmarks.getOrNull(index)?.takeIf { it.visibility >= VISIBILITY_THRESHOLD } ?: return null
+            val (x, y) = ScreenText.toView(l.x, l.y, ui.imageWidth, ui.imageHeight, size.width, size.height, mirror)
+            return Offset(x, y)
         }
-    }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLandmarkConnection(
-    landmarks: List<NormalizedLandmark>,
-    from: Int,
-    to: Int,
-    color: Color
-) {
-    val start = landmarks.getOrNull(from) ?: return
-    val end = landmarks.getOrNull(to) ?: return
-    
-    if (start.visibility().orElse(0f) > VISIBILITY_THRESHOLD && 
-        end.visibility().orElse(0f) > VISIBILITY_THRESHOLD) {
-        drawLine(
-            color = color,
-            start = Offset(
-                x = (1f - start.x()) * size.width,
-                y = start.y() * size.height
-            ),
-            end = Offset(
-                x = (1f - end.x()) * size.width,
-                y = end.y() * size.height
-            ),
-            strokeWidth = 2.dp.toPx()
-        )
+        for ((from, to) in SKELETON) {
+            val a = point(from) ?: continue
+            val b = point(to) ?: continue
+            drawLine(color = Good, start = a, end = b, strokeWidth = 3.dp.toPx())
+        }
+        for (index in SKELETON.flatMap { listOf(it.first, it.second) }.distinct()) {
+            point(index)?.let { drawCircle(color = Color.White, radius = 4.dp.toPx(), center = it) }
+        }
     }
 }
 
 @Composable
 fun CameraScreen(
     exerciseName: String,
-    repCount: Int,
-    goodRepCount: Int,
-    badRepCount: Int,
-    skipReason: String?, // null when nothing to show; set transiently from onRepSkipped
+    ui: WorkoutUi,
+    skipReason: String?, // null when nothing to show
     onBack: () -> Unit,
+    onSwitchCamera: () -> Unit,
     onEndSet: () -> Unit,
     cameraPreview: @Composable () -> Unit,
 ) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     Box(modifier = Modifier.fillMaxSize()) {
-        // Live camera feed + pose overlay, supplied by the caller.
         cameraPreview()
 
-        // Top chrome: back button + exercise label, floating over the feed.
-        Row(
+        // Top: back, exercise name, camera switch, then messages.
+        Column(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GlassIconButton(icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", onClick = onBack)
-            GlassLabel(text = exerciseName)
-            Spacer(modifier = Modifier.size(44.dp)) // balances the back button for a centered label
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                GlassIconButton(icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", onClick = onBack)
+                GlassLabel(text = exerciseName)
+                GlassIconButton(icon = Icons.Filled.Cameraswitch, contentDescription = "Switch camera", onClick = onSwitchCamera)
+            }
+            ui.status?.let { Banner(it, Color.Black.copy(alpha = 0.55f)) }
+            ui.cue?.let { Banner(it, Bad.copy(alpha = 0.85f)) }
+            SkipBanner(reason = skipReason)
         }
 
-        // Transient skip-reason banner, top-anchored under the chrome.
-        SkipBanner(
-            reason = skipReason,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 68.dp),
-        )
-
-        // Bottom chrome: rep counter + good/bad tally + end-set action.
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            RepCounterCard(repCount = repCount, goodRepCount = goodRepCount, badRepCount = badRepCount)
-            Spacer(Modifier.height(16.dp))
-            EndSetButton(onClick = onEndSet)
+        // Bottom: counter or timer, and the end-set button.
+        val bottom = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = if (landscape) 8.dp else 20.dp)
+        if (landscape) {
+            Row(
+                modifier = bottom,
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CounterCard(ui, compact = true)
+                Box(Modifier.weight(1f)) { EndSetButton(onClick = onEndSet) }
+            }
+        } else {
+            Column(modifier = bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                CounterCard(ui, compact = false)
+                Spacer(Modifier.height(16.dp))
+                EndSetButton(onClick = onEndSet)
+            }
         }
     }
 }
 
-@Suppress("SameParameterValue")
 @Composable
 private fun GlassIconButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -446,34 +375,38 @@ private fun GlassLabel(text: String) {
 }
 
 @Composable
-private fun SkipBanner(reason: String?, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = reason != null,
-        modifier = modifier,
-        enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { -it / 2 },
-        exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 2 },
+private fun Banner(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(color)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.Black.copy(alpha = 0.55f))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Text(
-                text = "Rep not counted — ${reason.orEmpty()}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
-            )
-        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
 @Composable
-private fun RepCounterCard(repCount: Int, goodRepCount: Int, badRepCount: Int) {
-    // Quick scale-pulse whenever the rep count changes — the one deliberate
-    // motion moment on this screen, tied directly to the event it reports.
+private fun SkipBanner(reason: String?) {
+    AnimatedVisibility(
+        visible = reason != null,
+        enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { -it / 2 },
+        exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { -it / 2 },
+    ) {
+        Banner("Rep not counted: ${reason.orEmpty()}", Color.Black.copy(alpha = 0.55f))
+    }
+}
+
+@Composable
+private fun CounterCard(ui: WorkoutUi, compact: Boolean) {
+    // A quick pulse whenever the rep count changes.
     var pulseTarget by remember { mutableFloatStateOf(1f) }
-    LaunchedEffect(repCount) {
+    LaunchedEffect(ui.reps) {
         pulseTarget = 1.08f
         delay(90.milliseconds)
         pulseTarget = 1f
@@ -488,20 +421,23 @@ private fun RepCounterCard(repCount: Int, goodRepCount: Int, badRepCount: Int) {
         modifier = Modifier
             .clip(RoundedCornerShape(24.dp))
             .background(Color.Black.copy(alpha = 0.45f))
-            .padding(horizontal = 28.dp, vertical = 18.dp),
+            .padding(horizontal = 28.dp, vertical = if (compact) 8.dp else 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val hold = ui.holdMs
             Text(
-                text = repCount.toString(),
-                style = MaterialTheme.typography.headlineLarge.copy(fontSize = 56.sp),
+                text = if (hold != null) ScreenText.duration(hold) else ui.reps.toString(),
+                style = MaterialTheme.typography.headlineLarge.copy(fontSize = if (compact) 36.sp else 56.sp),
                 color = Color.White,
                 modifier = Modifier.scale(animatedScale),
             )
-            Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                TallyDot(count = goodRepCount, color = Good)
-                TallyDot(count = badRepCount, color = Bad)
+            if (hold == null) {
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    TallyDot(count = ui.goodReps, color = Good)
+                    TallyDot(count = ui.badReps, color = Bad)
+                }
             }
         }
     }

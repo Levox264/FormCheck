@@ -257,6 +257,14 @@ object ExerciseRepository {
         ),
         curl("barbell_curl", "Barbell Curl", "Standing barbell curl, elbows pinned to the sides."),
         curl("hammer_curl", "Hammer Curl", "Neutral-grip dumbbell curl, elbows pinned to the sides."),
+
+        // ---------------- Core ----------------
+        // Runs on the criteria engine (see CriteriaExercises); the counting values are unused.
+        ex(
+            "plank", "Plank", ExerciseCategory.CORE,
+            "Forearm plank, body in a straight line. Timed while your form holds.",
+            "body_line", 150f, 170f, emptyList(),
+        ),
     )
 
     fun byId(id: String) = all.first { it.id == id }

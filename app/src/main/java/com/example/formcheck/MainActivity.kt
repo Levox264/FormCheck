@@ -80,6 +80,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             val exercise = ExerciseRepository.byId(exerciseId)
             val context = LocalContext.current
 
+
             val launcher = rememberLauncherForActivityResult(
                 ActivityResultContracts.StartActivityForResult()
             ) { activityResult ->
@@ -97,7 +98,9 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                 exercise = ExerciseDetail(
                     name = exercise.displayName,
                     description = exercise.description,
-                    trackedCriteria = exercise.checks
+                    trackedCriteria = if (CriteriaExercises.supports(exercise.id)) {
+                        CriteriaExercises.load(context, exercise.id).first.rules.map { it.cue }
+                    } else exercise.checks
                         .map { it.metricId }
                         .distinct()
                         .map { it.replace("_", " ").replaceFirstChar { char -> char.uppercase() } }

@@ -35,7 +35,7 @@
             android:name=".CameraActivity"
             android:exported="false"
             android:theme="@style/Theme.FormCheck"
-            android:screenOrientation="portrait" />
+            android:screenOrientation="fullUser" />
     </application>
 
 </manifest>

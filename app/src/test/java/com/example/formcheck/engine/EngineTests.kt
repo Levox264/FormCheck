@@ -50,8 +50,8 @@ class ExerciseRepositoryTest {
         }
     }
 
-    @Test fun portedAllTwentyFive() {
-        assertEquals(25, ExerciseRepository.all.size)
+    @Test fun portedAllTwentyFivePlusPlank() {
+        assertEquals(26, ExerciseRepository.all.size)
     }
 }
 
