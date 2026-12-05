@@ -129,8 +129,8 @@ class RepCounterTest {
         counter.onRepSkipped = { reason = it }
         val wave = waveform(80f, 170f, 1)
         wave.forEachIndexed { i, v ->
-            // frame 10 is the bottom (enters DOWN); drop frames 11..13 on the way back up
-            if (i in 11..13) counter.update(emptyMap()) else counter.update(mapOf("knee" to v))
+            // frame 10 is the bottom; drop 9 frames on the way up, one more than the counter tolerates
+            if (i in 11..19) counter.update(emptyMap()) else counter.update(mapOf("knee" to v))
         }
         assertEquals(0, counter.repCount)
         assertEquals(1, counter.skippedRepCount)
@@ -159,7 +159,8 @@ class RepCounterTest {
         for (ex in ExerciseRepository.all) {
             val wave = waveform(ex.counting.downThreshold, ex.counting.upThreshold, reps = 4)
             val legacy = Legacy(ex.counting.downThreshold, ex.counting.upThreshold)
-            val counter = RepCounter(ex.counting, ex.checks)
+            // the old counter discarded a rep on any dropout, so allow no missing frames here
+            val counter = RepCounter(ex.counting, ex.checks, maxMissingFrames = 0)
 
             wave.forEachIndexed { i, v ->
                 // dropout in the middle of the 2nd rep (frames 21..41 is rep 2)

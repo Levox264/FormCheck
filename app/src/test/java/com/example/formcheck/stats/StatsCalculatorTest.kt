@@ -19,13 +19,13 @@ class StatsCalculatorTest {
         StatsCalculator.summarize(sessions, range, now, utc, nameOf = { it })
 
     @Test fun emptyHistoryHasNoFormScore() {
-        val s = summarize(emptyList(), StatsRange.ALL)
+        val s = summarize(emptyList(), StatsRange.MONTH)
         assertEquals(0, s.totalReps)
         assertNull(s.formScore)
     }
 
     @Test fun formScoreIsGoodOverTotal() {
-        val s = summarize(listOf(rec(0, "squat", 6, 2)), StatsRange.ALL)
+        val s = summarize(listOf(rec(0, "squat", 6, 2)), StatsRange.MONTH)
         assertEquals(0.75f, s.formScore!!, 0.001f)
         assertEquals(8, s.totalReps)
     }
@@ -34,12 +34,12 @@ class StatsCalculatorTest {
         val sessions = listOf(rec(0, "squat", 5, 0), rec(6, "squat", 5, 0), rec(7, "squat", 5, 0), rec(40, "squat", 5, 0))
         assertEquals(2, summarize(sessions, StatsRange.WEEK).sessions)   // today and 6 days ago
         assertEquals(3, summarize(sessions, StatsRange.MONTH).sessions)  // adds 7 days ago
-        assertEquals(4, summarize(sessions, StatsRange.ALL).sessions)
+        assertEquals(1, summarize(sessions, StatsRange.DAY).sessions)    // today only
     }
 
     @Test fun exercisesAreGroupedAndSortedByReps() {
         val sessions = listOf(rec(0, "pushup", 3, 0), rec(1, "squat", 5, 1), rec(2, "squat", 4, 0))
-        val ex = summarize(sessions, StatsRange.ALL).exercises
+        val ex = summarize(sessions, StatsRange.MONTH).exercises
         assertEquals(listOf("squat", "pushup"), ex.map { it.exerciseId })
         assertEquals(2, ex[0].sessions)
         assertEquals(10, ex[0].totalReps)
@@ -50,7 +50,7 @@ class StatsCalculatorTest {
             rec(0, "squat", 1, 2, mapOf("Keep your chest up." to 2)),
             rec(1, "squat", 1, 3, mapOf("Keep your chest up." to 1, "Go deeper." to 3)),
         )
-        val issues = summarize(sessions, StatsRange.ALL).topIssues
+        val issues = summarize(sessions, StatsRange.MONTH).topIssues
         assertEquals(listOf("Go deeper.", "Keep your chest up."), issues.map { it.message })
         assertEquals(3, issues[1].repCount)
     }
