@@ -67,7 +67,6 @@ import com.example.formcheck.stats.WorkoutHistory
 import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -94,7 +93,8 @@ class CameraActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val exerciseId = intent.getStringExtra("exerciseId") ?: "pushup"
-        exercise = ExerciseRepository.byId(exerciseId)
+        // An old shortcut or saved id may point at an exercise that no longer exists.
+        exercise = ExerciseRepository.find(exerciseId) ?: ExerciseRepository.fallback()
         workout.start(exercise)
 
         setContent {
@@ -134,17 +134,8 @@ class CameraActivity : ComponentActivity() {
     private fun endSet() {
         val set = workout.finishSet()
         if (set != null) {
-            if (set.holdMs != null) {
-                // Hold times are not part of history or the summary yet (plan step 10).
-                Toast.makeText(
-                    this,
-                    "${exercise.displayName}: held ${ScreenText.duration(set.holdMs)}. Hold times aren't saved yet.",
-                    Toast.LENGTH_LONG,
-                ).show()
-            } else {
-                WorkoutHistory.append(applicationContext, set.result)
-                setResult(RESULT_OK, Intent().apply { putExtra("workoutResult", set.result) })
-            }
+            WorkoutHistory.append(applicationContext, set.result)
+            setResult(RESULT_OK, Intent().apply { putExtra("workoutResult", set.result) })
         }
         finish()
     }

@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.IntentCompat
 import androidx.navigation.NavHostController
@@ -60,10 +61,11 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                 onStatsClick = { navController.navigate("stats") },
                 onQuickStart = {
                     // Fall back to the first exercise if none has been done yet.
-                    val exerciseId = LastExerciseStore.get(context)
-                        ?: ExerciseRepository.all.firstOrNull()?.id
+                    // A saved exercise may have been removed from the app since.
+                    val exerciseId = (ExerciseRepository.find(LastExerciseStore.get(context))
+                        ?: ExerciseRepository.fallback()).id
 
-                    if (exerciseId != null) {
+                    run {
                         LastExerciseStore.save(context, exerciseId)
                         val intent = Intent(context, CameraActivity::class.java)
                         intent.putExtra("exerciseId", exerciseId)
@@ -77,7 +79,11 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             arguments = listOf(navArgument("exerciseId") { type = NavType.StringType })
         ) { backStackEntry ->
             val exerciseId = backStackEntry.arguments!!.getString("exerciseId")!!
-            val exercise = ExerciseRepository.byId(exerciseId)
+            val exercise = ExerciseRepository.find(exerciseId)
+            if (exercise == null) {
+                LaunchedEffect(Unit) { navController.popBackStack() }
+                return@composable
+            }
             val context = LocalContext.current
 
 
@@ -119,11 +125,12 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             val result = navController.previousBackStackEntry
                 ?.savedStateHandle?.get<WorkoutResult>("workoutResult")
             val summary = result?.let { res ->
-                val exercise = ExerciseRepository.byId(res.exerciseId)
                 WorkoutSummary(
-                    exerciseName = exercise.displayName,
+                    exerciseName = ExerciseRepository.nameOf(res.exerciseId),
                     goodReps = res.goodReps,
                     badReps = res.badReps,
+                    holdMs = res.holdMs,
+                    holdIssues = res.holdIssues,
                     reps = res.judgements.map { j ->
                         RepBreakdownItem(j.repNumber, j.good, j.issues)
                     }

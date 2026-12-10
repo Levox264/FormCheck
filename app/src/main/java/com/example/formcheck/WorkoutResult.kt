@@ -16,4 +16,9 @@ data class WorkoutResult(
     val goodReps: Int,
     val badReps: Int,
     val judgements: List<RepJudgement>,
+    /** Time held in milliseconds, for timed exercises. 0 for rep sets. */
+    val holdMs: Long = 0L,
+    /** Cues that fired during a hold (each once per time it started). */
+    val holdIssues: List<String> = emptyList(),
+    val variant: String? = null,
 ) : Parcelable

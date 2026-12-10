@@ -14,6 +14,7 @@ data class ExerciseStat(
     val sessions: Int,
     val goodReps: Int,
     val badReps: Int,
+    val holdMs: Long = 0L,
 ) {
     val totalReps: Int get() = goodReps + badReps
 }
@@ -27,6 +28,7 @@ data class StatsSummary(
     val totalReps: Int,
     val goodReps: Int,
     val badReps: Int,
+    val holdMs: Long = 0L,
     /** 0..1, or null when there are no reps in range. */
     val formScore: Float?,
     val exercises: List<ExerciseStat>,
@@ -59,7 +61,7 @@ object StatsCalculator {
 
         val exercises = inRange.groupBy { it.exerciseId }
             .map { (id, list) ->
-                ExerciseStat(id, nameOf(id), list.size, list.sumOf { it.goodReps }, list.sumOf { it.badReps })
+                ExerciseStat(id, nameOf(id), list.size, list.sumOf { it.goodReps }, list.sumOf { it.badReps }, list.sumOf { it.holdMs })
             }
             .sortedByDescending { it.totalReps }
 
@@ -75,6 +77,7 @@ object StatsCalculator {
             totalReps = good + bad,
             goodReps = good,
             badReps = bad,
+            holdMs = inRange.sumOf { it.holdMs },
             formScore = if ((good + bad) == 0) null else good.toFloat() / (good + bad),
             exercises = exercises,
             topIssues = topIssues,

@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.formcheck.WorkoutResult
+import com.example.formcheck.engine.ScreenText
 
 @Composable
 fun SummaryScreen(result: WorkoutResult?, onDone: () -> Unit) {
@@ -107,6 +108,8 @@ data class WorkoutSummary(
     val goodReps: Int,
     val badReps: Int,
     val reps: List<RepBreakdownItem>,
+    val holdMs: Long = 0L,
+    val holdIssues: List<String> = emptyList(),
 )
 
 @Composable
@@ -132,16 +135,29 @@ fun SummaryScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "${summary.exerciseName} · $totalReps reps",
+                            text = if (summary.holdMs > 0 && totalReps == 0) {
+                                "${summary.exerciseName} · held ${ScreenText.duration(summary.holdMs)}"
+                            } else "${summary.exerciseName} · $totalReps reps",
                             style = MaterialTheme.typography.bodyLarge,
                             color = OnSurfaceMuted,
                         )
                     }
                 }
 
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    StatsRow(goodReps = summary.goodReps, badReps = summary.badReps)
+                if (totalReps > 0) {
+                    item {
+                        Spacer(Modifier.height(4.dp))
+                        StatsRow(goodReps = summary.goodReps, badReps = summary.badReps)
+                    }
+                }
+
+                if (summary.holdIssues.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(12.dp))
+                        Text("Form to work on", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        summary.holdIssues.distinct().forEach { Text("• $it", color = OnSurfaceMuted) }
+                    }
                 }
 
                 if (summary.reps.isNotEmpty()) {

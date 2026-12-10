@@ -50,6 +50,14 @@ class ExerciseRepositoryTest {
         }
     }
 
+    @Test fun removedExercisesStillHaveANameAndNoCrash() {
+        assertEquals(null, ExerciseRepository.find("seated_calf_raise"))
+        assertEquals(null, ExerciseRepository.find(null))
+        assertEquals("Seated calf raise", ExerciseRepository.nameOf("seated_calf_raise"))
+        assertEquals("Push-up", ExerciseRepository.nameOf("pushup"))
+        assertEquals(ExerciseRepository.all.first().id, ExerciseRepository.fallback().id)
+    }
+
     @Test fun portedAllTwentyFivePlusPlank() {
         assertEquals(26, ExerciseRepository.all.size)
     }

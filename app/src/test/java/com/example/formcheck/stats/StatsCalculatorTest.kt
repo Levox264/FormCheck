@@ -18,6 +18,19 @@ class StatsCalculatorTest {
     private fun summarize(sessions: List<SessionRecord>, range: StatsRange) =
         StatsCalculator.summarize(sessions, range, now, utc, nameOf = { it })
 
+    @Test fun holdTimeIsSummedPerExerciseAndOldRecordsCountAsZero() {
+        val sessions = listOf(
+            SessionRecord(now, "plank", 0, 0, emptyMap(), holdMs = 40_000),
+            SessionRecord(now, "plank", 0, 0, emptyMap(), holdMs = 25_000, variant = "forearm"),
+            rec(0, "pushup", 5, 1),
+        )
+        val s = summarize(sessions, StatsRange.WEEK)
+        assertEquals(65_000L, s.holdMs)
+        assertEquals(65_000L, s.exercises.first { it.exerciseId == "plank" }.holdMs)
+        assertEquals(0L, s.exercises.first { it.exerciseId == "pushup" }.holdMs)
+        assertEquals(3, s.sessions)
+    }
+
     @Test fun emptyHistoryHasNoFormScore() {
         val s = summarize(emptyList(), StatsRange.MONTH)
         assertEquals(0, s.totalReps)

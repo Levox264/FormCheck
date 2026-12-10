@@ -29,7 +29,7 @@ data class WorkoutUi(
     val imageHeight: Int = 0,
 )
 
-data class FinishedSet(val result: WorkoutResult, val holdMs: Long?)
+data class FinishedSet(val result: WorkoutResult)
 
 /** One set, fed with pose frames. Callers must not use it from two threads at once. */
 interface SetTracker {
@@ -72,7 +72,6 @@ class LegacyTracker(private val exercise: ExerciseDefinition) : SetTracker {
             badReps = counter.badRepCount,
             judgements = counter.judgements.map { RepJudgement(it.repNumber, it.isGood, it.issues) },
         ),
-        holdMs = null,
     )
 }
 
@@ -111,8 +110,10 @@ class CriteriaTracker(private val criteria: Criteria, defaults: EngineDefaults) 
                 goodReps = s.cleanReps,
                 badReps = outcomes.size - s.cleanReps,
                 judgements = outcomes.map { RepJudgement(it.number, it.clean, it.issues) },
+                holdMs = if (criteria.type == ExerciseType.HOLD) s.holdMs else 0L,
+                holdIssues = session.hold?.issueCounts?.keys?.toList().orEmpty(),
+                variant = criteria.variant,
             ),
-            holdMs = if (criteria.type == ExerciseType.HOLD) s.holdMs else null,
         )
     }
 }

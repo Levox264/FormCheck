@@ -1,5 +1,6 @@
 package com.example.formcheck.stats
 
+import com.example.formcheck.engine.ScreenText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -73,8 +74,7 @@ fun StatsRoute(onBack: () -> Unit) {
     sessions?.let { StatsScreen(sessions = it, onBack = onBack) }
 }
 
-private fun exerciseName(id: String): String =
-    ExerciseRepository.all.firstOrNull { it.id == id }?.displayName ?: id
+private fun exerciseName(id: String): String = ExerciseRepository.nameOf(id)
 
 @Composable
 fun StatsScreen(sessions: List<SessionRecord>, onBack: () -> Unit) {
@@ -374,7 +374,7 @@ private fun ExerciseRow(stat: ExerciseStat) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(stat.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
             Text(
-                "${stat.totalReps} reps",
+                if (stat.totalReps == 0 && stat.holdMs > 0) ScreenText.duration(stat.holdMs) else "${stat.totalReps} reps",
                 style = MaterialTheme.typography.bodyMedium,
                 color = OnSurfaceMuted,
             )
@@ -387,7 +387,12 @@ private fun ExerciseRow(stat: ExerciseStat) {
             if (stat.badReps > 0) Box(Modifier.weight(stat.badReps.toFloat()).fillMaxHeight().background(Bad))
         }
         Text(
-            "${stat.goodReps} good · ${stat.badReps} to fix · ${stat.sessions} ${if (stat.sessions == 1) "set" else "sets"}",
+            if (stat.totalReps == 0 && stat.holdMs > 0) {
+                "${stat.sessions} ${if (stat.sessions == 1) "set" else "sets"}"
+            } else {
+                "${stat.goodReps} good · ${stat.badReps} to fix · ${stat.sessions} ${if (stat.sessions == 1) "set" else "sets"}" +
+                    if (stat.holdMs > 0) " · ${ScreenText.duration(stat.holdMs)} held" else ""
+            },
             style = MaterialTheme.typography.bodySmall,
             color = OnSurfaceMuted,
         )

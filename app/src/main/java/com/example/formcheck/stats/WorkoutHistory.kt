@@ -19,16 +19,18 @@ object WorkoutHistory {
 
     /** Saves a finished set. Empty sets (0 counted reps) are ignored. */
     fun append(context: Context, result: WorkoutResult, nowMs: Long = System.currentTimeMillis()) {
-        if ((result.goodReps + result.badReps) == 0) return
+        if ((result.goodReps + result.badReps) == 0 && result.holdMs <= 0L) return
 
         // ASSUMPTION: RepJudgement exposes its coaching messages as `issues`.
         // If your property is named differently, this is the only line to change.
-        val issueCounts = result.judgements
-            .flatMap { it.issues }
+        val issueCounts = (result.judgements.flatMap { it.issues } + result.holdIssues)
             .groupingBy { it }
             .eachCount()
 
-        val record = SessionRecord(nowMs, result.exerciseId, result.goodReps, result.badReps, issueCounts)
+        val record = SessionRecord(
+            nowMs, result.exerciseId, result.goodReps, result.badReps, issueCounts,
+            holdMs = result.holdMs, variant = result.variant,
+        )
         synchronized(lock) {
             writeAll(context, readAll(context) + record)
         }
@@ -55,6 +57,9 @@ object WorkoutHistory {
                     goodReps = o.getInt("good"),
                     badReps = o.getInt("bad"),
                     issueCounts = issues?.keys()?.asSequence()?.associateWith { issues.getInt(it) } ?: emptyMap(),
+                    // Absent in history written by older versions of the app.
+                    holdMs = o.optLong("hold", 0L),
+                    variant = if (o.has("variant") && !o.isNull("variant")) o.getString("variant") else null,
                 )
             }
         } catch (_: Exception) {
@@ -71,7 +76,9 @@ object WorkoutHistory {
                     .put("ex", r.exerciseId)
                     .put("good", r.goodReps)
                     .put("bad", r.badReps)
-                    .put("issues", JSONObject(r.issueCounts as Map<*, *>)),
+                    .put("issues", JSONObject(r.issueCounts as Map<*, *>))
+                    .put("hold", r.holdMs)
+                    .put("variant", r.variant ?: JSONObject.NULL),
             )
         }
         // Write to a temp file then rename, so a crash mid-write cannot corrupt history.

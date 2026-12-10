@@ -268,4 +268,14 @@ object ExerciseRepository {
     )
 
     fun byId(id: String) = all.first { it.id == id }
+
+    /** Null for an exercise that has been removed from the app. */
+    fun find(id: String?): ExerciseDefinition? = id?.let { wanted -> all.firstOrNull { it.id == wanted } }
+
+    /** First exercise in the list, used when a saved or requested id no longer exists. */
+    fun fallback(): ExerciseDefinition = all.first()
+
+    /** Name for history and stats, also for retired exercises: "romanian_deadlift" -> "Romanian deadlift". */
+    fun nameOf(id: String): String =
+        find(id)?.displayName ?: id.replace('_', ' ').trim().replaceFirstChar { it.uppercase() }
 }
