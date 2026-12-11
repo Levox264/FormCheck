@@ -56,15 +56,13 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             }
 
             ExerciseListScreen(
-                exercises = ExerciseRepository.all.filter { CriteriaExercises.visible(context, it.id) },
+                exercises = CriteriaExercises.menu(context),
                 onExerciseClick = { id -> navController.navigate("detail/$id") },
                 onStatsClick = { navController.navigate("stats") },
                 onQuickStart = {
                     // Fall back to the first exercise if none has been done yet.
                     // A saved exercise may have been removed from the app since.
-                    val exerciseId = (ExerciseRepository.find(LastExerciseStore.get(context))
-                        ?.takeIf { CriteriaExercises.visible(context, it.id) }
-                        ?: ExerciseRepository.fallback()).id
+                    val exerciseId = CriteriaExercises.resolve(context, LastExerciseStore.get(context)).id
 
                     run {
                         LastExerciseStore.save(context, exerciseId)
@@ -105,12 +103,8 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                 exercise = ExerciseDetail(
                     name = exercise.displayName,
                     description = exercise.description,
-                    trackedCriteria = if (CriteriaExercises.active(context, exercise.id)) {
-                        CriteriaExercises.loadAll(context, exercise.id).first.base.rules.map { it.cue }.distinct()
-                    } else exercise.checks
-                        .map { it.metricId }
-                        .distinct()
-                        .map { it.replace("_", " ").replaceFirstChar { char -> char.uppercase() } }
+                    trackedCriteria = CriteriaExercises.loadAll(context, exercise.id).first
+                        .base.rules.map { it.cue }.distinct()
                 ),
                 recentSessions = emptyList(), // TODO: Fetch from local DB
                 onBack = { navController.popBackStack() },

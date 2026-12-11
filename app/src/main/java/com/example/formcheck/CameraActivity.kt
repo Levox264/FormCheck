@@ -98,7 +98,7 @@ class CameraActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val exerciseId = intent.getStringExtra("exerciseId") ?: "pushup"
         // An old shortcut or saved id may point at an exercise that no longer exists.
-        exercise = ExerciseRepository.find(exerciseId) ?: ExerciseRepository.fallback()
+        exercise = CriteriaExercises.resolve(this, exerciseId)
         workout.start(exercise)
 
         setContent {

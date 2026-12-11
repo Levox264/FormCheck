@@ -63,9 +63,6 @@ object CriteriaCatalog {
         "human_flag" to "humanflag",
     )
 
-    /** Tested on real clips; these are what normal (non-debug) builds run on the new engine. */
+    /** Tested on real clips. Normal builds show only these; debug builds show all 14. */
     val released = setOf("pushup", "plank")
-
-    /** Exercises that have no older version, so they stay hidden until released. */
-    val newOnly = files.keys - setOf("pushup", "pullup", "dip", "squat", "bulgarian_split_squat")
 }

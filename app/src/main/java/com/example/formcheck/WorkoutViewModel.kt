@@ -42,7 +42,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     val analysisExecutor = Executors.newSingleThreadExecutor()
     val frontCamera = MutableStateFlow(true)
 
-    private val _stage = MutableStateFlow(WorkoutStage.RUN)
+    private val _stage = MutableStateFlow(WorkoutStage.PICK_VARIANT)
     val stage: StateFlow<WorkoutStage> = _stage.asStateFlow()
 
     /** Variant ids to choose from; empty when there is nothing to choose. */
@@ -69,16 +69,11 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
         val context = getApplication<Application>()
         if (started) return
         started = true
-        if (CriteriaExercises.active(context, exercise.id)) {
-            val (all, engineDefaults) = CriteriaExercises.loadAll(context, exercise.id)
-            allCriteria = all
-            defaults = engineDefaults
-            variants = all.variants.keys.toList()
-            if (variants.isEmpty()) chooseVariant(null) else _stage.value = WorkoutStage.PICK_VARIANT
-        } else {
-            tracker = LegacyTracker(exercise)
-            _stage.value = WorkoutStage.RUN
-        }
+        val (all, engineDefaults) = CriteriaExercises.loadAll(context, exercise.id)
+        allCriteria = all
+        defaults = engineDefaults
+        variants = all.variants.keys.toList()
+        if (variants.isEmpty()) chooseVariant(null) else _stage.value = WorkoutStage.PICK_VARIANT
 
         landmarker = try {
             createLandmarker(Delegate.GPU)

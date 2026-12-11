@@ -8,23 +8,23 @@ import com.example.formcheck.engine.EngineDefaults
 import com.example.formcheck.engine.ExerciseCriteria
 
 /**
- * Which exercises run on the criteria engine. Released ones (CriteriaCatalog.released) do so in
- * every build; the rest only in debug builds, until they have passed their own clips. In normal
- * builds the exercises that used to exist keep the old counter, and new ones stay hidden.
+ * Every exercise runs on the criteria engine. Released ones (CriteriaCatalog.released) are in the
+ * menu of every build; the others only in debug builds, until each has passed its own clips.
  */
 object CriteriaExercises {
-    fun supports(id: String) = id in CriteriaCatalog.files
-
     private fun debuggable(context: Context) =
         context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    /** True when this exercise should run on the new engine in this build. */
-    fun active(context: Context, id: String) =
-        supports(id) && (id in CriteriaCatalog.released || debuggable(context))
-
     /** True when the exercise belongs in the menu of this build. */
     fun visible(context: Context, id: String) =
-        id !in CriteriaCatalog.newOnly || active(context, id)
+        id in CriteriaCatalog.files && (id in CriteriaCatalog.released || debuggable(context))
+
+    fun menu(context: Context): List<ExerciseDefinition> =
+        ExerciseRepository.all.filter { visible(context, it.id) }
+
+    /** The exercise for [id], or the first one in the menu when it is unknown or hidden. */
+    fun resolve(context: Context, id: String?): ExerciseDefinition =
+        ExerciseRepository.find(id)?.takeIf { visible(context, it.id) } ?: menu(context).first()
 
     fun loadAll(context: Context, id: String): Pair<ExerciseCriteria, EngineDefaults> {
         fun read(name: String) =

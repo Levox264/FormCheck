@@ -8,12 +8,3 @@ package com.example.formcheck.engine
  *  - image landmarks: pixels, z = 0
  */
 data class Landmark(val x: Float, val y: Float, val z: Float, val visibility: Float)
-
-/** Replaces android.util.Log inside the engine. */
-fun interface RepLogger {
-    fun log(message: String)
-
-    companion object {
-        val None: RepLogger = RepLogger { }
-    }
-}

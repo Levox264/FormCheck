@@ -1,14 +1,10 @@
 package com.example.formcheck
 
-import android.util.Log
 import com.example.formcheck.engine.Criteria
 import com.example.formcheck.engine.EngineDefaults
 import com.example.formcheck.engine.ExerciseSession
 import com.example.formcheck.engine.ExerciseType
 import com.example.formcheck.engine.Landmark
-import com.example.formcheck.engine.MetricEngine
-import com.example.formcheck.engine.RepCounter
-import com.example.formcheck.engine.RepLogger
 import com.example.formcheck.engine.ScreenText
 
 /** Everything the camera screen shows. */
@@ -37,45 +33,7 @@ interface SetTracker {
     fun finish(): FinishedSet
 }
 
-/** The old two-threshold counter, for exercises not yet moved to the criteria engine. */
-class LegacyTracker(private val exercise: ExerciseDefinition) : SetTracker {
-    private val metrics = MetricEngine(exercise.requiredMetricIds)
-    private var skipped: String? = null
-    private var skipCount = 0
-    private val counter = RepCounter(
-        counting = exercise.counting,
-        checks = exercise.checks,
-        logger = RepLogger { Log.d("RepCounter", it) },
-    ).also {
-        it.onRepSkipped = { reason ->
-            skipped = reason
-            skipCount++
-        }
-    }
-
-    override fun onFrame(landmarks: List<Landmark>, timeMs: Long, previous: WorkoutUi, portrait: Boolean): WorkoutUi {
-        if (landmarks.isNotEmpty()) counter.update(metrics.compute(landmarks))
-        return WorkoutUi(
-            reps = counter.repCount,
-            goodReps = counter.goodRepCount,
-            badReps = counter.badRepCount,
-            skipReason = skipped,
-            skipCount = skipCount,
-            landmarks = landmarks,
-        )
-    }
-
-    override fun finish() = FinishedSet(
-        WorkoutResult(
-            exerciseId = exercise.id,
-            goodReps = counter.goodRepCount,
-            badReps = counter.badRepCount,
-            judgements = counter.judgements.map { RepJudgement(it.repNumber, it.isGood, it.issues) },
-        ),
-    )
-}
-
-/** The new engine: gates, setup, rep or hold judging and live cues. */
+/** Gates, setup, rep or hold judging and live cues. */
 class CriteriaTracker(
     private val criteria: Criteria,
     defaults: EngineDefaults,
