@@ -91,6 +91,7 @@ import com.example.formcheck.ui.theme.Good
 import com.example.formcheck.ui.theme.OnSurfaceMuted
 import com.example.formcheck.ui.theme.Surface
 import com.example.formcheck.WorkoutResult
+import com.example.formcheck.engine.ScreenText
 
 /**
  * Read model for the summary screen. Map straight from your WorkoutResult /
