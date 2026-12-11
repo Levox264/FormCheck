@@ -71,6 +71,10 @@ import androidx.activity.viewModels
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import com.example.formcheck.engine.ScreenText
@@ -151,6 +155,8 @@ fun CameraWorkoutScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val ui by workout.ui.collectAsState()
     val front by workout.frontCamera.collectAsState()
+    val stage by workout.stage.collectAsState()
+    val calibration by workout.calibration.collectAsState()
 
     var visibleSkip by remember { mutableStateOf<String?>(null) }
     // Remembers what was already shown, so rotating the phone does not repeat an old message.
@@ -234,6 +240,10 @@ fun CameraWorkoutScreen(
     CameraScreen(
         exerciseName = exerciseName,
         ui = ui,
+        stage = stage,
+        variants = workout.variants,
+        calibration = calibration,
+        onPickVariant = workout::chooseVariant,
         skipReason = visibleSkip,
         onBack = onExitClick,
         onSwitchCamera = { workout.frontCamera.value = !front },
@@ -272,6 +282,10 @@ private fun Skeleton(ui: WorkoutUi, mirror: Boolean) {
 fun CameraScreen(
     exerciseName: String,
     ui: WorkoutUi,
+    stage: WorkoutStage,
+    variants: List<String>,
+    calibration: Float,
+    onPickVariant: (String?) -> Unit,
     skipReason: String?, // null when nothing to show
     onBack: () -> Unit,
     onSwitchCamera: () -> Unit,
@@ -306,13 +320,21 @@ fun CameraScreen(
             SkipBanner(reason = skipReason)
         }
 
+        when (stage) {
+            WorkoutStage.PICK_VARIANT -> VariantPicker(variants, onPickVariant)
+            WorkoutStage.CALIBRATE -> CalibrationCard(calibration)
+            WorkoutStage.RUN -> Unit
+        }
+
         // Bottom: counter or timer, and the end-set button.
         val bottom = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = if (landscape) 8.dp else 20.dp)
-        if (landscape) {
+        if (stage != WorkoutStage.RUN) {
+            // Nothing to count yet.
+        } else if (landscape) {
             Row(
                 modifier = bottom,
                 verticalAlignment = Alignment.Bottom,
@@ -362,6 +384,63 @@ private fun GlassLabel(text: String) {
             style = MaterialTheme.typography.titleMedium,
             color = Color.White,
         )
+    }
+}
+
+@Composable
+private fun VariantPicker(variants: List<String>, onPick: (String?) -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 360.dp)
+                .padding(horizontal = 24.dp, vertical = 72.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("Which version?", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            val options: List<Pair<String, String?>> =
+                listOf("Standard" to null) + variants.map { ScreenText.label(it) to it }
+            for ((label, id) in options) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Accent)
+                        .clickable { onPick(id) }
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalibrationCard(progress: Float) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 340.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color.Black.copy(alpha = 0.65f))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                "Stand where you will train, whole body in view, and keep still. Don't move the phone afterwards.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Good)
+        }
     }
 }
 

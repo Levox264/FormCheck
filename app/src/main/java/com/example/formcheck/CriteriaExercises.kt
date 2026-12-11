@@ -1,23 +1,35 @@
 package com.example.formcheck
 
 import android.content.Context
-import com.example.formcheck.engine.Criteria
+import android.content.pm.ApplicationInfo
+import com.example.formcheck.engine.CriteriaCatalog
 import com.example.formcheck.engine.CriteriaLoader
 import com.example.formcheck.engine.EngineDefaults
+import com.example.formcheck.engine.ExerciseCriteria
 
 /**
- * The exercises that already run on the new criteria engine. Everything else still uses the old
- * RepCounter until it has been tested (plan step 9).
+ * Which exercises run on the criteria engine. Released ones (CriteriaCatalog.released) do so in
+ * every build; the rest only in debug builds, until they have passed their own clips. In normal
+ * builds the exercises that used to exist keep the old counter, and new ones stay hidden.
  */
 object CriteriaExercises {
-    private val files = mapOf("pushup" to "pushup", "plank" to "plank")
+    fun supports(id: String) = id in CriteriaCatalog.files
 
-    fun supports(id: String) = id in files
+    private fun debuggable(context: Context) =
+        context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    fun load(context: Context, id: String): Pair<Criteria, EngineDefaults> {
+    /** True when this exercise should run on the new engine in this build. */
+    fun active(context: Context, id: String) =
+        supports(id) && (id in CriteriaCatalog.released || debuggable(context))
+
+    /** True when the exercise belongs in the menu of this build. */
+    fun visible(context: Context, id: String) =
+        id !in CriteriaCatalog.newOnly || active(context, id)
+
+    fun loadAll(context: Context, id: String): Pair<ExerciseCriteria, EngineDefaults> {
         fun read(name: String) =
             context.assets.open("criteria/$name.json").bufferedReader().use { it.readText() }
-        val name = files.getValue(id)
-        return CriteriaLoader.parse(read(name), name).resolve() to CriteriaLoader.parseDefaults(read("_engine"))
+        val name = CriteriaCatalog.files.getValue(id)
+        return CriteriaLoader.parse(read(name), name) to CriteriaLoader.parseDefaults(read("_engine"))
     }
 }

@@ -38,7 +38,7 @@ class ExerciseSession(
 
     private val readiness: ReadinessTracker get() = reps?.readiness ?: hold!!.readiness
     private val frontView = criteria.camera.view == "front"
-    private val needsFloor = criteria.metrics.values.any { it is MetricSpec.Offset && (it.from == "floor" || it.to == "floor") }
+    private val needsFloor = criteria.requiresFloor()
     private val bases = criteria.landmarks.map { it.substringAfterLast('_') }.distinct()
 
     var skipReason: String? = null

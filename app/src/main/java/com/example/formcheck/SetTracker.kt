@@ -76,8 +76,12 @@ class LegacyTracker(private val exercise: ExerciseDefinition) : SetTracker {
 }
 
 /** The new engine: gates, setup, rep or hold judging and live cues. */
-class CriteriaTracker(private val criteria: Criteria, defaults: EngineDefaults) : SetTracker {
-    private val session = ExerciseSession(criteria, defaults)
+class CriteriaTracker(
+    private val criteria: Criteria,
+    defaults: EngineDefaults,
+    floorY: Float? = null,
+) : SetTracker {
+    private val session = ExerciseSession(criteria, defaults, floorY)
     private var skipped: String? = null
     private var skipCount = 0
 

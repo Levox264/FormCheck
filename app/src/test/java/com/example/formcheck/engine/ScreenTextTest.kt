@@ -9,6 +9,10 @@ class ScreenTextTest {
     private fun snapshot(r: Readiness, running: Boolean = false, paused: Boolean = false) =
         SessionSnapshot(r, false, 0, 0, 0, 0, running, paused, null)
 
+    @Test fun labelsVariants() {
+        assertEquals("Advanced tuck", ScreenText.label("advanced_tuck"))
+    }
+
     @Test fun formatsDurations() {
         assertEquals("0:00", ScreenText.duration(999))
         assertEquals("1:05", ScreenText.duration(65_400))

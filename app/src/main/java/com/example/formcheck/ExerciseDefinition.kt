@@ -265,6 +265,18 @@ object ExerciseRepository {
             "Forearm plank, body in a straight line. Timed while your form holds.",
             "body_line", 150f, 170f, emptyList(),
         ),
+
+        // ---------------- Calisthenics on the criteria engine ----------------
+        // Only shown in debug builds until each has passed its own clips (CriteriaCatalog.released).
+        // The counting values are unused; the criteria files do the judging.
+        ex("pike_pushup", "Pike push-up", ExerciseCategory.SHOULDERS_ARMS, "Hips high, head travels down between the hands.", "body_line", 150f, 170f, emptyList()),
+        ex("archer_pushup", "Archer push-up", ExerciseCategory.PUSH, "Wide push-up, one arm bends while the other stays straight. Film from the front.", "body_line", 150f, 170f, emptyList()),
+        ex("handstand_pushup", "Handstand push-up", ExerciseCategory.SHOULDERS_ARMS, "Push-up upside down, against a wall or free standing.", "body_line", 150f, 170f, emptyList()),
+        ex("handstand", "Handstand", ExerciseCategory.SHOULDERS_ARMS, "Timed handstand hold.", "body_line", 150f, 170f, emptyList()),
+        ex("hanging_leg_raise", "Hanging leg raise", ExerciseCategory.CORE, "Hang from a bar and raise your legs.", "body_line", 150f, 170f, emptyList()),
+        ex("front_lever", "Front lever", ExerciseCategory.PULL, "Timed front lever hold, tuck to full.", "body_line", 150f, 170f, emptyList()),
+        ex("planche", "Planche", ExerciseCategory.PUSH, "Timed planche hold, tuck to full.", "body_line", 150f, 170f, emptyList()),
+        ex("human_flag", "Human flag", ExerciseCategory.CORE, "Timed side hold on a vertical pole. Film from the front.", "body_line", 150f, 170f, emptyList()),
     )
 
     fun byId(id: String) = all.first { it.id == id }

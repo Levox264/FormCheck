@@ -56,13 +56,14 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             }
 
             ExerciseListScreen(
-                exercises = ExerciseRepository.all,
+                exercises = ExerciseRepository.all.filter { CriteriaExercises.visible(context, it.id) },
                 onExerciseClick = { id -> navController.navigate("detail/$id") },
                 onStatsClick = { navController.navigate("stats") },
                 onQuickStart = {
                     // Fall back to the first exercise if none has been done yet.
                     // A saved exercise may have been removed from the app since.
                     val exerciseId = (ExerciseRepository.find(LastExerciseStore.get(context))
+                        ?.takeIf { CriteriaExercises.visible(context, it.id) }
                         ?: ExerciseRepository.fallback()).id
 
                     run {
@@ -104,8 +105,8 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                 exercise = ExerciseDetail(
                     name = exercise.displayName,
                     description = exercise.description,
-                    trackedCriteria = if (CriteriaExercises.supports(exercise.id)) {
-                        CriteriaExercises.load(context, exercise.id).first.rules.map { it.cue }
+                    trackedCriteria = if (CriteriaExercises.active(context, exercise.id)) {
+                        CriteriaExercises.loadAll(context, exercise.id).first.base.rules.map { it.cue }.distinct()
                     } else exercise.checks
                         .map { it.metricId }
                         .distinct()

@@ -50,6 +50,10 @@ class ExerciseRepositoryTest {
         }
     }
 
+    @Test fun everyCriteriaExerciseIsInTheMenuList() {
+        for (id in CriteriaCatalog.files.keys) assertNotNull(id, ExerciseRepository.find(id))
+    }
+
     @Test fun removedExercisesStillHaveANameAndNoCrash() {
         assertEquals(null, ExerciseRepository.find("seated_calf_raise"))
         assertEquals(null, ExerciseRepository.find(null))
@@ -59,7 +63,7 @@ class ExerciseRepositoryTest {
     }
 
     @Test fun portedAllTwentyFivePlusPlank() {
-        assertEquals(26, ExerciseRepository.all.size)
+        assertEquals(34, ExerciseRepository.all.size)
     }
 }
 

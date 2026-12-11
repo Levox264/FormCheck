@@ -8,6 +8,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageProxy
 import androidx.lifecycle.AndroidViewModel
+import com.example.formcheck.engine.Criteria
+import com.example.formcheck.engine.EngineDefaults
+import com.example.formcheck.engine.ExerciseCriteria
+import com.example.formcheck.engine.FloorCalibrator
+import com.example.formcheck.engine.requiresFloor
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -23,6 +28,9 @@ import kotlinx.coroutines.flow.asStateFlow
 
 private const val MODEL_ASSET = "pose_landmarker_full.task"
 
+/** What the camera screen is doing before and during a set. */
+enum class WorkoutStage { PICK_VARIANT, CALIBRATE, RUN }
+
 /**
  * Owns the set in progress and the pose model, so counts and timers survive screen rotation.
  * Uses image-space landmarks (aspect-corrected), which the criteria files are written for.
@@ -34,20 +42,43 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     val analysisExecutor = Executors.newSingleThreadExecutor()
     val frontCamera = MutableStateFlow(true)
 
+    private val _stage = MutableStateFlow(WorkoutStage.RUN)
+    val stage: StateFlow<WorkoutStage> = _stage.asStateFlow()
+
+    /** Variant ids to choose from; empty when there is nothing to choose. */
+    var variants: List<String> = emptyList()
+        private set
+
+    private val _calibration = MutableStateFlow(0f)
+    val calibration: StateFlow<Float> = _calibration.asStateFlow()
+
+    private var allCriteria: ExerciseCriteria? = null
+    private var defaults: EngineDefaults? = null
+    private var calibrator: FloorCalibrator? = null
+    private var chosen: Criteria? = null
+
     private val lock = Any()
     private var tracker: SetTracker? = null
     private var landmarker: PoseLandmarker? = null
     private var finished: FinishedSet? = null
     private var lastFrameMs = 0L
+    private var started = false
 
     /** Safe to call again after the activity is recreated. */
     fun start(exercise: ExerciseDefinition) {
-        if (tracker != null) return
         val context = getApplication<Application>()
-        tracker = if (CriteriaExercises.supports(exercise.id)) {
-            val (criteria, defaults) = CriteriaExercises.load(context, exercise.id)
-            CriteriaTracker(criteria, defaults)
-        } else LegacyTracker(exercise)
+        if (started) return
+        started = true
+        if (CriteriaExercises.active(context, exercise.id)) {
+            val (all, engineDefaults) = CriteriaExercises.loadAll(context, exercise.id)
+            allCriteria = all
+            defaults = engineDefaults
+            variants = all.variants.keys.toList()
+            if (variants.isEmpty()) chooseVariant(null) else _stage.value = WorkoutStage.PICK_VARIANT
+        } else {
+            tracker = LegacyTracker(exercise)
+            _stage.value = WorkoutStage.RUN
+        }
 
         landmarker = try {
             createLandmarker(Delegate.GPU)
@@ -55,6 +86,25 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             Log.w("PoseLandmarker", "GPU delegate failed, using CPU", e)
             createLandmarker(Delegate.CPU)
         }
+    }
+
+    /** Called from the screen when the person picks a variant; null is the standard version. */
+    fun chooseVariant(variant: String?) {
+        synchronized(lock) {
+            val all = allCriteria ?: return
+            val criteria = all.resolve(variant)
+            chosen = criteria
+            if (criteria.requiresFloor()) {
+                calibrator = FloorCalibrator()
+                _calibration.value = 0f
+                _stage.value = WorkoutStage.CALIBRATE
+            } else beginSet(criteria, null)
+        }
+    }
+
+    private fun beginSet(criteria: Criteria, floorY: Float?) {
+        tracker = CriteriaTracker(criteria, defaults!!, floorY)
+        _stage.value = WorkoutStage.RUN
     }
 
     private fun createLandmarker(delegate: Delegate): PoseLandmarker {
@@ -93,7 +143,20 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
             Configuration.ORIENTATION_PORTRAIT
         synchronized(lock) {
             if (finished != null) return
-            val current = tracker ?: return
+            val current = tracker
+            if (current == null) {
+                // Choosing a variant or calibrating: only draw the skeleton.
+                if (_stage.value == WorkoutStage.CALIBRATE) {
+                    val cal = calibrator
+                    if (cal != null) {
+                        cal.update(landmarks, result.timestampMs(), input.height)
+                        _calibration.value = cal.progress
+                        cal.floorY?.let { beginSet(chosen!!, it) }
+                    }
+                }
+                _ui.value = WorkoutUi(landmarks = landmarks, imageWidth = input.width, imageHeight = input.height)
+                return
+            }
             _ui.value = current.onFrame(landmarks, result.timestampMs(), _ui.value, portrait)
                 .copy(imageWidth = input.width, imageHeight = input.height)
         }

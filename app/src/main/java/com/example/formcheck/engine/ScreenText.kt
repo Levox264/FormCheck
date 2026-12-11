@@ -21,6 +21,9 @@ object ScreenText {
         }
     }
 
+    /** "advanced_tuck" -> "Advanced tuck" */
+    fun label(id: String): String = id.replace('_', ' ').trim().replaceFirstChar { it.uppercase() }
+
     /** 65400 ms -> "1:05" */
     fun duration(ms: Long): String {
         val seconds = ms / 1000
