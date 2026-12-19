@@ -103,8 +103,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                 exercise = ExerciseDetail(
                     name = exercise.displayName,
                     description = exercise.description,
-                    trackedCriteria = CriteriaExercises.loadAll(context, exercise.id).first
-                        .base.rules.map { it.cue }.distinct()
+                    formGuide = FormGuides.forExercise(exercise.id),
                 ),
                 recentSessions = emptyList(), // TODO: Fetch from local DB
                 onBack = { navController.popBackStack() },

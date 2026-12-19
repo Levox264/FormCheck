@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -41,6 +41,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.unit.dp
+import com.example.formcheck.FormGuide
+import com.example.formcheck.FormPoint
+import com.example.formcheck.VariantGuide
 import com.example.formcheck.ui.theme.Accent
 import com.example.formcheck.ui.theme.AccentMuted
 import com.example.formcheck.ui.theme.Background
@@ -57,7 +60,7 @@ import com.example.formcheck.ui.theme.Surface
 data class ExerciseDetail(
     val name: String,
     val description: String,
-    val trackedCriteria: List<String>, // e.g. "Elbow angle at bottom", "Body stays level"
+    val formGuide: FormGuide?, // how the exercise looks when done correctly, plus its variants
 )
 
 data class SessionSummary(
@@ -111,16 +114,32 @@ fun ExerciseDetailScreen(
                 StartButton(onClick = onStart)
             }
 
-            item {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "What we track",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
+            exercise.formGuide?.let { guide ->
+                item {
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = "Correct form",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
 
-            items(exercise.trackedCriteria) { criterion ->
-                CriterionRow(label = criterion)
+                itemsIndexed(guide.points) { index, point ->
+                    FormPointRow(number = index + 1, point = point)
+                }
+
+                if (guide.variants.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                            text = "Variants",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+
+                    items(guide.variants) { variant ->
+                        VariantCard(variant)
+                    }
+                }
             }
 
             if (recentSessions.isNotEmpty()) {
@@ -181,12 +200,12 @@ private fun StartButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun CriterionRow(label: String) {
+private fun FormPointRow(number: Int, point: FormPoint) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
@@ -196,17 +215,48 @@ private fun CriterionRow(label: String) {
                 .background(AccentMuted),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Filled.CheckCircle,
-                contentDescription = null,
-                tint = Accent,
-                modifier = Modifier.size(16.dp),
+            Text(
+                text = number.toString(),
+                style = MaterialTheme.typography.labelLarge,
+                color = Accent,
             )
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = point.label,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = point.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = OnSurfaceMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun VariantCard(variant: VariantGuide) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Divider),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = variant.name,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = variant.text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = OnSurfaceMuted,
+            )
+        }
     }
 }
 
