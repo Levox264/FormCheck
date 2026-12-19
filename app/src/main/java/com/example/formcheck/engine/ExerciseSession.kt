@@ -48,6 +48,18 @@ class ExerciseSession(
     var landmarks: List<Landmark> = emptyList()
         private set
 
+    /** The metric values of the last frame, as the rules saw them. */
+    var metrics: Map<String, Float> = emptyMap()
+        private set
+
+    /** Resolves the criteria's point names against [frame] (e.g. unsmoothed landmarks), with the current sides. */
+    fun pointsFor(frame: List<Landmark>): BodyPoints =
+        BodyPoints(frame, criteria.sidesMode, frontView, choice, defaults.minVisibility, floorY)
+
+    /** The body segment lengths measured so far, in pixels. */
+    fun bodyLengths(): Map<BodyLength, Float> =
+        BodyLength.entries.mapNotNull { length -> body.get(length)?.let { length to it } }.toMap()
+
     init {
         reps?.onRep = { lastRepCue = it.issues.firstOrNull() }
         reps?.onRepSkipped = { skipReason = it }
@@ -67,6 +79,7 @@ class ExerciseSession(
         val points = BodyPoints(landmarks, criteria.sidesMode, frontView, choice, defaults.minVisibility, floorY)
         body.observe(points, criteria.sidesMode)
         val values = calculator.compute(points, body, timeMs)
+        metrics = values
 
         val repsBefore = reps?.outcomes?.size ?: 0
         reps?.update(values, timeMs)

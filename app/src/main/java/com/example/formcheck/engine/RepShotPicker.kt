@@ -1,7 +1,10 @@
 package com.example.formcheck.engine
 
-/** The picture kept for a rep that was judged as not clean. The caller owns [shot] from now on. */
-data class PickedShot<T : Any>(val repNumber: Int, val shot: T)
+/**
+ * The picture kept for a rep that was judged as not clean. The caller owns [shot] from now on.
+ * [rule] is the rule behind the rep's first issue, if it can be found.
+ */
+data class PickedShot<T : Any>(val repNumber: Int, val shot: T, val rule: Rule?)
 
 /**
  * Decides which camera frame to keep for each rep. A rep is only judged after the person is back
@@ -59,17 +62,17 @@ class RepShotPicker<T : Any>(
         if (outcomes.size <= judged) return null
         judged = outcomes.size
         val outcome = outcomes.last()
-        val keep = if (outcome.clean) null else choose(outcome)
+        val rule = outcome.issues.firstOrNull()?.let { cue -> criteria.rules.firstOrNull { it.cue == cue } }
+        val keep = if (outcome.clean) null else choose(rule)
         for (shot in listOfNotNull(bottom, top, fault)) if (shot !== keep) recycle(shot)
         bottom = null
         top = null
         fault = null
         faultIsInvalid = false
-        return keep?.let { PickedShot(outcome.number, it) }
+        return keep?.let { PickedShot(outcome.number, it, rule) }
     }
 
-    private fun choose(outcome: RepOutcome): T? {
-        val rule = outcome.issues.firstOrNull()?.let { cue -> criteria.rules.firstOrNull { it.cue == cue } }
+    private fun choose(rule: Rule?): T? {
         return when (rule?.evaluate) {
             Evaluate.REP_END -> top ?: bottom ?: fault
             Evaluate.FRAME -> fault ?: bottom ?: top
