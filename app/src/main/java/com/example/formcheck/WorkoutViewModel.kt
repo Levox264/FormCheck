@@ -13,6 +13,7 @@ import com.example.formcheck.engine.EngineDefaults
 import com.example.formcheck.engine.ExerciseCriteria
 import com.example.formcheck.engine.FloorCalibrator
 import com.example.formcheck.engine.requiresFloor
+import com.google.mediapipe.framework.image.BitmapExtractor
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -63,12 +64,16 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     private var finished: FinishedSet? = null
     private var lastFrameMs = 0L
     private var started = false
+    private var shotStore: RepShotStore? = null
 
     /** Safe to call again after the activity is recreated. */
     fun start(exercise: ExerciseDefinition) {
         val context = getApplication<Application>()
         if (started) return
         started = true
+        // Pictures of an earlier set are no longer needed.
+        RepShotStore.clear(context)
+        shotStore = RepShotStore.forSet(context)
         val (all, engineDefaults) = CriteriaExercises.loadAll(context, exercise.id)
         allCriteria = all
         defaults = engineDefaults
@@ -98,7 +103,7 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun beginSet(criteria: Criteria, floorY: Float?) {
-        tracker = CriteriaTracker(criteria, defaults!!, floorY)
+        tracker = CriteriaTracker(criteria, defaults!!, floorY, shotStore)
         _stage.value = WorkoutStage.RUN
     }
 
@@ -152,7 +157,8 @@ class WorkoutViewModel(application: Application) : AndroidViewModel(application)
                 _ui.value = WorkoutUi(landmarks = landmarks, imageWidth = input.width, imageHeight = input.height)
                 return
             }
-            _ui.value = current.onFrame(landmarks, result.timestampMs(), _ui.value, portrait)
+            val frame = FrameSource({ BitmapExtractor.extract(input) }, frontCamera.value)
+            _ui.value = current.onFrame(landmarks, result.timestampMs(), _ui.value, portrait, frame)
                 .copy(imageWidth = input.width, imageHeight = input.height)
         }
     }

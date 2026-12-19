@@ -8,6 +8,8 @@ data class RepJudgement(
     val repNumber: Int,
     val good: Boolean,
     val issues: List<String>,
+    /** Picture of the rep, only for reps that were not clean. Path to an app-private file. */
+    val photoPath: String? = null,
 ) : Parcelable
 
 @Parcelize

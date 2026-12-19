@@ -30,6 +30,18 @@ class RepEngine(
 
     val inAttempt: Boolean get() = stage == Stage.ATTEMPT
 
+    /** True from the return to the top until the rep is judged. */
+    val awaitingJudgement: Boolean get() = stage == Stage.RETURNED
+
+    /** True on a frame that is the lowest so far in this attempt (the bottom of the rep). */
+    var newLow: Boolean = false
+        private set
+
+    /** True on a frame that is the highest so far since the return (the top of the rep). */
+    var newHigh: Boolean = false
+        private set
+
+    private var highestEnd = Float.NEGATIVE_INFINITY
     private var stage = Stage.IDLE
     private var attemptStart = 0L
     private var returnedAt = 0L
@@ -41,6 +53,8 @@ class RepEngine(
     private val frameIssues = linkedMapOf<String, Rule>()
 
     fun update(values: Map<String, Float>, timeMs: Long) {
+        newLow = false
+        newHigh = false
         readiness.update(values, timeMs)
         if (readiness.justLost) {
             abandon("lost your position")
@@ -69,6 +83,7 @@ class RepEngine(
                         stage = Stage.RETURNED
                         returnedAt = timeMs
                         ends.clear()
+                        highestEnd = Float.NEGATIVE_INFINITY
                         trackEnd(values)
                     }
                 }
@@ -112,12 +127,18 @@ class RepEngine(
         if (signal < lowestSignal) {
             lowestSignal = signal
             bottom = values.toMap()
+            newLow = true
         }
         activeFaults.forEach { frameIssues[it.id] = it }
     }
 
     private fun trackEnd(values: Map<String, Float>) {
         for ((name, v) in values) ends[name] = maxOf(ends[name] ?: v, v)
+        val signal = values[phases.signal]
+        if (signal != null && signal > highestEnd) {
+            highestEnd = signal
+            newHigh = true
+        }
     }
 
     private fun close() {

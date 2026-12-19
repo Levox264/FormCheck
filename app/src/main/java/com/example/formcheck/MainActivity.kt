@@ -116,6 +116,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             )
         }
         composable("summary") {
+            val context = LocalContext.current
             val result = navController.previousBackStackEntry
                 ?.savedStateHandle?.get<WorkoutResult>("workoutResult")
             val summary = result?.let { res ->
@@ -126,7 +127,7 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
                     holdMs = res.holdMs,
                     holdIssues = res.holdIssues,
                     reps = res.judgements.map { j ->
-                        RepBreakdownItem(j.repNumber, j.good, j.issues)
+                        RepBreakdownItem(j.repNumber, j.good, j.issues, j.photoPath)
                     }
                 )
             } ?: WorkoutSummary("", 0, 0, emptyList())
@@ -134,7 +135,11 @@ fun AppNavHost(navController: NavHostController = rememberNavController()) {
             SummaryScreen(
                 result = result,
                 summary = summary,
-                onDone = { navController.popBackStack("list", inclusive = false) }
+                onDone = {
+                    // The pictures of bad reps are only for this summary.
+                    RepShotStore.clear(context)
+                    navController.popBackStack("list", inclusive = false)
+                }
             )
         }
         composable("stats") {

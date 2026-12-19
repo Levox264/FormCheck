@@ -45,6 +45,7 @@ fun SummaryScreen(result: WorkoutResult?, onDone: () -> Unit) {
 package com.example.formcheck.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -76,13 +78,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import com.example.formcheck.ui.theme.Accent
 import com.example.formcheck.ui.theme.Background
 import com.example.formcheck.ui.theme.Bad
@@ -102,6 +112,8 @@ data class RepBreakdownItem(
     val repNumber: Int,
     val good: Boolean,
     val issues: List<String>,
+    /** Picture taken during the rep, only for reps that were not clean. */
+    val photoPath: String? = null,
 )
 
 data class WorkoutSummary(
@@ -224,9 +236,10 @@ private fun StatCard(label: String, value: Int, color: Color, modifier: Modifier
 
 @Composable
 private fun RepRow(rep: RepBreakdownItem) {
-    var expanded by remember { mutableStateOf(false) }
+    // Reps with a picture start open, so the picture is the first thing seen at the end of a set.
+    var expanded by remember { mutableStateOf(rep.photoPath != null) }
     val color = if (rep.good) Good else Bad
-    val canExpand = rep.issues.isNotEmpty()
+    val canExpand = rep.issues.isNotEmpty() || rep.photoPath != null
 
     Card(
         modifier = Modifier
@@ -275,6 +288,7 @@ private fun RepRow(rep: RepBreakdownItem) {
             if (expanded && canExpand) {
                 Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    rep.photoPath?.let { RepPhoto(it, repNumber = rep.repNumber) }
                     rep.issues.forEach { issue ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
@@ -293,6 +307,27 @@ private fun RepRow(rep: RepBreakdownItem) {
                 }
             }
         }
+    }
+}
+
+/** The picture of a rep, or nothing when the file is gone (the system may clear the cache). */
+@Composable
+private fun RepPhoto(path: String, repNumber: Int) {
+    val picture by produceState<ImageBitmap?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            if (File(path).exists()) BitmapFactory.decodeFile(path)?.asImageBitmap() else null
+        }
+    }
+    picture?.let {
+        Image(
+            bitmap = it,
+            contentDescription = "Rep $repNumber, where the form went wrong",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .clip(RoundedCornerShape(12.dp)),
+        )
     }
 }
 

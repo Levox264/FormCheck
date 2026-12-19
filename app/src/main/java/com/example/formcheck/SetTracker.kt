@@ -5,7 +5,9 @@ import com.example.formcheck.engine.EngineDefaults
 import com.example.formcheck.engine.ExerciseSession
 import com.example.formcheck.engine.ExerciseType
 import com.example.formcheck.engine.Landmark
+import com.example.formcheck.engine.RepShotPicker
 import com.example.formcheck.engine.ScreenText
+import android.graphics.Bitmap
 
 /** Everything the camera screen shows. */
 data class WorkoutUi(
@@ -29,7 +31,14 @@ data class FinishedSet(val result: WorkoutResult)
 
 /** One set, fed with pose frames. Callers must not use it from two threads at once. */
 interface SetTracker {
-    fun onFrame(landmarks: List<Landmark>, timeMs: Long, previous: WorkoutUi, portrait: Boolean): WorkoutUi
+    /** [frame] is the camera picture of this frame; when given, bad reps get a picture to show later. */
+    fun onFrame(
+        landmarks: List<Landmark>,
+        timeMs: Long,
+        previous: WorkoutUi,
+        portrait: Boolean,
+        frame: FrameSource? = null,
+    ): WorkoutUi
     fun finish(): FinishedSet
 }
 
@@ -38,13 +47,31 @@ class CriteriaTracker(
     private val criteria: Criteria,
     defaults: EngineDefaults,
     floorY: Float? = null,
+    private val shots: RepShotStore? = null,
 ) : SetTracker {
     private val session = ExerciseSession(criteria, defaults, floorY)
     private var skipped: String? = null
     private var skipCount = 0
 
-    override fun onFrame(landmarks: List<Landmark>, timeMs: Long, previous: WorkoutUi, portrait: Boolean): WorkoutUi {
+    /** Pictures of reps that were not clean, by rep number. Clean reps leave nothing behind. */
+    private val photos = mutableMapOf<Int, String>()
+    private val picker = RepShotPicker<Bitmap>(criteria) { it.recycle() }
+
+    override fun onFrame(
+        landmarks: List<Landmark>,
+        timeMs: Long,
+        previous: WorkoutUi,
+        portrait: Boolean,
+        frame: FrameSource?,
+    ): WorkoutUi {
         val s = session.update(landmarks, timeMs)
+        val engine = session.reps
+        if (engine != null && shots != null && frame != null) {
+            val picked = picker.onFrame(engine) {
+                RepShotRenderer.render(frame.bitmap(), session.landmarks, frame.mirror)
+            }
+            keep(picked?.repNumber, picked?.shot)
+        }
         session.skipReason?.let {
             skipped = it
             skipCount++
@@ -63,15 +90,26 @@ class CriteriaTracker(
         )
     }
 
+    private fun keep(repNumber: Int?, shot: Bitmap?) {
+        if (repNumber == null || shot == null) return
+        val path = shots?.save(shot, repNumber)
+        if (path != null) photos[repNumber] = path
+    }
+
     override fun finish(): FinishedSet {
         val s = session.finish()
         val outcomes = session.reps?.outcomes.orEmpty()
+        session.reps?.let { engine ->
+            val picked = picker.onFinish(engine)
+            keep(picked?.repNumber, picked?.shot)
+        }
+        shots?.flush()
         return FinishedSet(
             WorkoutResult(
                 exerciseId = criteria.id,
                 goodReps = s.cleanReps,
                 badReps = outcomes.size - s.cleanReps,
-                judgements = outcomes.map { RepJudgement(it.number, it.clean, it.issues) },
+                judgements = outcomes.map { RepJudgement(it.number, it.clean, it.issues, photos[it.number]) },
                 holdMs = if (criteria.type == ExerciseType.HOLD) s.holdMs else 0L,
                 holdIssues = session.hold?.issueCounts?.keys?.toList().orEmpty(),
                 variant = criteria.variant,
